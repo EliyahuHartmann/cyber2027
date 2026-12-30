@@ -81,28 +81,28 @@ def diagnose(message) -> str:
 def crack_lcg(ciphertext: bytes, crib: bytes, multiply: int, add: int):
     if not crib:
         return None
-    for position in range(0, len(ciphertext) - len(crib) + 1):
+    if len(crib) < 4:
+        return None
+    for block_pos in range(0, len(ciphertext) - 3, 4):
         if len(crib) < 4:
             continue
-        for offset in range(len(crib) - 3):
-            absolute = position + offset
-            if absolute % 4:
+        block_in_crib = block_pos
+        for crib_pos in range(0, len(crib) - 3):
+            absolute = block_in_crib - crib_pos
+            if absolute < 0 or absolute + len(crib) > len(ciphertext):
                 continue
-            block = absolute // 4
             candidate = int.from_bytes(
-                bytes(ciphertext[absolute + i] ^ crib[offset + i] for i in range(4)),
+                bytes(ciphertext[block_pos + i] ^ crib[crib_pos + i] for i in range(4)),
                 "big",
             )
-            first = candidate
-            for _ in range(block):
-                first = previous_number(first, multiply, add)
+            number = candidate
+            for _ in range(block_pos // 4):
+                number = previous_number(number, multiply, add)
             out = bytearray()
-            number = first
-            while len(out) < len(ciphertext) + 3:
-                if len(out) >= len(ciphertext):
-                    break
-                out.extend(number.to_bytes(4, "big"))
-                number = next_number(number, multiply, add)
+            seed_number = number
+            while len(out) < len(ciphertext):
+                out.extend(seed_number.to_bytes(4, "big"))
+                seed_number = next_number(seed_number, multiply, add)
             stream = bytes(out[:len(ciphertext)])
             plain = bytes(c ^ s for c, s in zip(ciphertext, stream))
             if crib in plain:
